@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  WorkspaceHeading,
+  WorkspaceEmpty,
+} from "@/components/app/workspace-ui";
+
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { Pencil, Plus, Tag } from "lucide-react";
 import { useApp } from "@/components/app/app-context";
@@ -259,26 +264,24 @@ export default function PromotionsPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 pb-10">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight">Promotions</h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted">
-            Approved discounts cashiers can apply at the till. Prices stay the
-            same; each sale keeps the discount it got, so editing or ending a
-            promotion never changes a past receipt.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            setFormError("");
-            setForm(emptyForm);
-          }}
-          className={modalButton.primary}
-        >
-          <Plus className="mr-1.5 h-4 w-4" /> Add promotion
-        </button>
-      </div>
+      <WorkspaceHeading
+        title="Discounts"
+        description="Set up offers and choose how much staff can take off a sale."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setFormError("");
+                setForm(emptyForm);
+              }}
+              className={modalButton.primary}
+            >
+              <Plus className="mr-1.5 h-4 w-4" /> Add promotion
+            </button>
+          </>
+        }
+      />
 
       {error && (
         <p
@@ -294,7 +297,7 @@ export default function PromotionsPage() {
         className="flex flex-wrap items-end gap-3 rounded-2xl border border-line bg-surface p-5"
       >
         <label className="min-w-48 flex-1 text-sm font-medium">
-          Manual discount cashiers may give (%)
+          Maximum discount a cashier can give (%)
           <input
             className={`${field} mt-1.5 max-w-40`}
             inputMode="decimal"
@@ -330,10 +333,26 @@ export default function PromotionsPage() {
             Loading promotions…
           </p>
         ) : promotions.length === 0 ? (
-          <div className="p-8 text-center text-sm text-muted">
-            <Tag className="mx-auto mb-2 h-6 w-6" />
-            No promotions yet. Add one, such as 10% off for Eid.
-          </div>
+          !error && (
+            <WorkspaceEmpty
+              className="rounded-none border-0"
+              icon={Tag}
+              title="No offers yet"
+              description="Add a promotion to offer customers a fixed amount or percentage off."
+              action={
+                <button
+                  type="button"
+                  className={modalButton.primary}
+                  onClick={() => {
+                    setFormError("");
+                    setForm(emptyForm);
+                  }}
+                >
+                  Add a promotion
+                </button>
+              }
+            />
+          )
         ) : (
           promotions.map((p) => (
             <div

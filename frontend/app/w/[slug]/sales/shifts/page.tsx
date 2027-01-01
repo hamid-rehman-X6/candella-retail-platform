@@ -1,5 +1,12 @@
 "use client";
 
+import {
+  WorkspaceEmpty,
+  WorkspaceHeading,
+  WorkspaceLink,
+  WorkspaceStoreStatus,
+} from "@/components/app/workspace-ui";
+
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, Plus } from "lucide-react";
@@ -28,7 +35,9 @@ export default function ShiftsPage() {
     stores,
     storeId,
     select: selectStore,
+    loading: storesLoading,
     error: storeError,
+    refresh: retryStores,
   } = useStoreSelection(current.id);
   const [status, setStatus] = useState<"" | "open" | "closed">("");
   const [offset, setOffset] = useState(0);
@@ -97,6 +106,24 @@ export default function ShiftsPage() {
     }
   }
 
+  if (!storeId) {
+    return (
+      <div className="space-y-6">
+        <WorkspaceHeading
+          title="Cash shifts"
+          description="See when the cash drawer was opened, what was sold and how much cash was counted at closing."
+        />
+        <WorkspaceStoreStatus
+          loading={storesLoading}
+          error={storeError}
+          retry={() => void retryStores()}
+          settingsHref={
+            manages ? workspacePath(current.slug, "/stores") : undefined
+          }
+        />
+      </div>
+    );
+  }
   return (
     <div className="mx-auto max-w-7xl space-y-6 pb-10">
       <div>
@@ -104,16 +131,13 @@ export default function ShiftsPage() {
           href={workspacePath(current.slug, "/sales")}
           className="inline-flex items-center gap-2 text-sm text-accent-ink hover:underline"
         >
-          <ArrowLeft className="h-4 w-4" /> Point of sale
+          <ArrowLeft className="h-4 w-4" /> Checkout
         </Link>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight">Shifts</h1>
-        <p className="mt-1 text-sm text-muted">
-          {manages
-            ? "Every shift on every counter: opening cash, sales, and what was counted at closing."
-            : "Your shifts: opening cash, sales, and what you counted at closing."}
-        </p>
+        <WorkspaceHeading
+          title="Cash shifts"
+          description="See when the cash drawer was opened, what was sold and how much cash was counted at closing."
+        />
       </div>
-
       <div className="flex flex-wrap items-end gap-4">
         <label className="block w-full max-w-xs text-sm font-medium">
           Store
@@ -154,12 +178,12 @@ export default function ShiftsPage() {
         </label>
       </div>
 
-      {(error || storeError) && (
+      {error && (
         <p
           role="alert"
           className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-danger-ink"
         >
-          {error || storeError}
+          {error}
         </p>
       )}
       {notice && (
@@ -175,7 +199,8 @@ export default function ShiftsPage() {
         <section className="rounded-2xl border border-line bg-surface p-5">
           <h2 className="text-lg font-semibold">Counters in this store</h2>
           <p className="mt-1 text-sm text-muted">
-            One counter per cash drawer. Each has at most one open shift.
+            Add a counter for each cash drawer you use. Start one shift per
+            counter.
           </p>
           <ul className="mt-3 flex flex-wrap gap-2 text-sm">
             {registers.map((register) => (
@@ -217,7 +242,12 @@ export default function ShiftsPage() {
         </section>
       )}
 
-      <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
+      <div
+        role="region"
+        aria-label="Cash shift records"
+        tabIndex={0}
+        className="overflow-x-auto rounded-2xl border border-line bg-surface"
+      >
         <table className="w-full min-w-205 text-left text-sm">
           <thead className="border-b border-line text-muted">
             <tr>
@@ -282,9 +312,22 @@ export default function ShiftsPage() {
           </tbody>
         </table>
         {!loading && !error && shifts.length === 0 && (
-          <p className="p-8 text-center text-sm text-muted">
-            No shifts yet. Open one from the point of sale.
-          </p>
+          <WorkspaceEmpty
+            className="rounded-none border-0 border-t"
+            title={
+              status ? "No shifts match this filter" : "No cash shifts yet"
+            }
+            description={
+              status
+                ? "Choose All shifts to see any other shifts for this store."
+                : "Open a shift to record the cash in your drawer before taking your first payment."
+            }
+            action={
+              <WorkspaceLink href={workspacePath(current.slug, "/sales")}>
+                Open checkout
+              </WorkspaceLink>
+            }
+          />
         )}
         {loading && (
           <p className="p-8 text-center text-sm text-muted">Loading shifts…</p>

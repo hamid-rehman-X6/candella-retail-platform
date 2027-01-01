@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  WorkspaceHeading,
+  WorkspaceEmpty,
+} from "@/components/app/workspace-ui";
+
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { Pencil, Percent, Plus } from "lucide-react";
 import { useApp } from "@/components/app/app-context";
@@ -131,26 +136,24 @@ export default function TaxesPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 pb-10">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight">Taxes</h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted">
-            Set the rates you charge, then pick one on each product. Every sale
-            keeps the rate it was sold at, so changing a rate here never changes
-            a past receipt or report.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            setFormError("");
-            setForm({ name: "", rate: "", inclusive: true });
-          }}
-          className={modalButton.primary}
-        >
-          <Plus className="mr-1.5 h-4 w-4" /> Add tax rate
-        </button>
-      </div>
+      <WorkspaceHeading
+        title="Taxes"
+        description="Set up rates to apply to products at checkout."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setFormError("");
+                setForm({ name: "", rate: "", inclusive: true });
+              }}
+              className={modalButton.primary}
+            >
+              <Plus className="mr-1.5 h-4 w-4" /> Add tax rate
+            </button>
+          </>
+        }
+      />
 
       {error && (
         <p
@@ -177,11 +180,26 @@ export default function TaxesPage() {
         {loading ? (
           <p className="p-8 text-center text-sm text-muted">Loading taxes…</p>
         ) : rates.length === 0 ? (
-          <div className="p-8 text-center text-sm text-muted">
-            <Percent className="mx-auto mb-2 h-6 w-6" />
-            No tax rates yet. Products are sold without tax until you add one
-            and choose it on a product.
-          </div>
+          !error && (
+            <WorkspaceEmpty
+              className="rounded-none border-0"
+              icon={Percent}
+              title="No tax rates yet"
+              description="Add a rate if you collect tax. Then assign it to the products it applies to."
+              action={
+                <button
+                  type="button"
+                  className={modalButton.primary}
+                  onClick={() => {
+                    setFormError("");
+                    setForm({ name: "", rate: "", inclusive: true });
+                  }}
+                >
+                  Add a tax rate
+                </button>
+              }
+            />
+          )
         ) : (
           rates.map((rate) => (
             <div

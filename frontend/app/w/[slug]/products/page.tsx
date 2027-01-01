@@ -1,5 +1,12 @@
 "use client";
 
+import {
+  WorkspaceHeading,
+  WorkspaceNotice,
+  workspaceButton,
+  WorkspaceStoreStatus,
+} from "@/components/app/workspace-ui";
+
 import Link from "next/link";
 import {
   useCallback,
@@ -39,13 +46,16 @@ export default function ProductsPage() {
     stores,
     storeId,
     select: selectStore,
+    loading: storesLoading,
     error: storeError,
+    refresh: retryStores,
   } = useStoreSelection(current.id);
   const editable = current.role === "owner" || current.role === "admin";
   const [products, setProducts] = useState<Product[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [listError, setListError] = useState("");
   const [busy, setBusy] = useState(false);
   const [statusTarget, setStatusTarget] = useState<Product | null>(null);
   const [statusBusy, setStatusBusy] = useState(false);
@@ -73,7 +83,7 @@ export default function ProductsPage() {
       if (!storeId) return;
       const requestID = ++loadID.current;
       setLoading(true);
-      setError("");
+      setListError("");
       try {
         const { products: next } = await listProducts(current.id, storeId, q);
         if (requestID !== loadID.current) return;
@@ -82,7 +92,9 @@ export default function ProductsPage() {
         setHasMore(next.length === 100);
       } catch (e) {
         if (requestID !== loadID.current) return;
-        setError(e instanceof Error ? e.message : "Could not load products.");
+        setListError(
+          e instanceof Error ? e.message : "Could not load products.",
+        );
       } finally {
         if (requestID === loadID.current) setLoading(false);
       }
@@ -160,7 +172,7 @@ export default function ProductsPage() {
   }
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!form) return;
+    if (!form || busy) return;
     const priceMinor =
       form === "edit" ? 0 : parseMoney(price, current.currencyCode);
     if (priceMinor === null) {
@@ -274,30 +286,48 @@ export default function ProductsPage() {
     }
   }
 
+  if (!storeId) {
+    return (
+      <div className="space-y-6">
+        <WorkspaceHeading
+          title="Products"
+          description="Add what you sell, set prices and look up stock."
+        />
+        <WorkspaceStoreStatus
+          loading={storesLoading}
+          error={storeError}
+          retry={() => void retryStores()}
+          settingsHref={
+            editable ? workspacePath(current.slug, "/stores") : undefined
+          }
+        />
+      </div>
+    );
+  }
+  const ProductOptions = form === "create" ? "details" : "div";
   return (
     <div className="space-y-7">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Products</h1>
-          <p className="mt-1 text-sm text-muted">
-            Your sellable catalog. A unique SKU is generated for each new
-            variant.
-          </p>
-        </div>
-        {editable && (
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href={workspacePath(current.slug, "/products/import")}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold hover:bg-surface"
-            >
-              <FileUp size={17} /> Import CSV
-            </Link>
-            <button type="button" onClick={openCreate} className={button}>
-              <PackagePlus size={17} /> Add product
-            </button>
-          </div>
-        )}
-      </div>
+      <WorkspaceHeading
+        title="Products"
+        description="Add what you sell, set prices and look up stock."
+        actions={
+          <>
+            {editable && (
+              <div className="flex flex-wrap gap-2">
+                <Link
+                  href={workspacePath(current.slug, "/products/import")}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <FileUp size={17} /> Import spreadsheet
+                </Link>
+                <button type="button" onClick={openCreate} className={button}>
+                  <PackagePlus size={17} /> Add product
+                </button>
+              </div>
+            )}
+          </>
+        }
+      />
       <label className="block max-w-xs text-sm font-medium">
         Stock shown for
         <Select
@@ -321,7 +351,7 @@ export default function ProductsPage() {
         <Search className="absolute top-3 left-3 text-muted" size={17} />
         <input
           className={`${field} pl-10`}
-          placeholder="Search name, SKU or barcode"
+          placeholder="Search by name, item code or barcode"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -334,13 +364,23 @@ export default function ProductsPage() {
           {error}
         </p>
       )}
-      {storeError && (
-        <p role="alert" className="text-sm text-danger-ink">
-          {storeError}
-        </p>
-      )}
-      {loading ? (
-        <p className="text-sm text-muted">Loading products…</p>
+      {listError ? (
+        <WorkspaceNotice
+          error
+          action={
+            <button
+              type="button"
+              className={workspaceButton.secondary}
+              onClick={() => void refresh()}
+            >
+              Try again
+            </button>
+          }
+        >
+          {listError}
+        </WorkspaceNotice>
+      ) : loading ? (
+        <WorkspaceNotice>Loading products…</WorkspaceNotice>
       ) : products.length === 0 ? (
         <div className="rounded-2xl border border-line bg-surface p-10 text-center">
           <PackagePlus className="mx-auto text-accent-ink" size={28} />
@@ -349,9 +389,18 @@ export default function ProductsPage() {
           </h2>
           <p className="mt-1 text-sm text-muted">
             {search
-              ? "Try another name, SKU or barcode."
+              ? "Try another name, item code or barcode."
               : "Start with the products you sell most often."}
           </p>
+          {search && (
+            <button
+              type="button"
+              className={workspaceButton.secondary + " mt-4"}
+              onClick={() => setSearch("")}
+            >
+              Clear search
+            </button>
+          )}
           {!search && editable && (
             <button
               type="button"
@@ -503,7 +552,7 @@ export default function ProductsPage() {
         }
         description={
           form === "create"
-            ? "Only the name and selling price are required."
+            ? "Start with a name and selling price. Add the quantity you already have if you know it."
             : form === "variant"
               ? `A new size, colour or pack of ${selected?.name ?? "this product"}.`
               : form === "variant_edit"
@@ -555,106 +604,10 @@ export default function ProductsPage() {
                   onChange={(e) => setName(e.target.value)}
                 />
               </label>
-              <label className="block text-sm font-medium">
-                Description{" "}
-                <span className="font-normal text-muted">(optional)</span>
-                <textarea
-                  className={`${field} mt-1.5 resize-y`}
-                  rows={2}
-                  maxLength={2000}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                />
-              </label>
-              <div>
-                <p className="text-sm font-medium">Tax</p>
-                <Select
-                  ariaLabel="Tax on this product"
-                  className={`${field} mt-1.5`}
-                  value={taxRateId}
-                  onValueChange={setTaxRateId}
-                  options={[
-                    { value: "", label: "No tax" },
-                    ...(taxRateId && !taxRates.some((r) => r.id === taxRateId)
-                      ? [
-                          {
-                            value: taxRateId,
-                            label: selected?.taxRateName ?? "Current rate",
-                          },
-                        ]
-                      : []),
-                    ...taxRates.map((rate) => ({
-                      value: rate.id,
-                      label: `${rate.name} · ${formatRate(rate.rateBps)} ${
-                        rate.inclusive ? "included" : "added"
-                      }`,
-                    })),
-                  ]}
-                />
-                <p className="mt-1 text-xs text-muted">
-                  {taxRates.length === 0 ? (
-                    <>
-                      No tax rates yet.{" "}
-                      <Link
-                        href={workspacePath(current.slug, "/taxes")}
-                        className="text-accent-ink hover:underline"
-                      >
-                        Add one in Taxes
-                      </Link>
-                      .
-                    </>
-                  ) : (
-                    "Applies to every variant. Past sales keep the tax they were sold with."
-                  )}
-                </p>
-              </div>
             </>
           )}
           {form !== "edit" && (
             <>
-              <label className="block text-sm font-medium">
-                Variant{" "}
-                <span className="font-normal text-muted">(optional)</span>
-                <input
-                  className={`${field} mt-1.5`}
-                  maxLength={100}
-                  placeholder="e.g. Large, Blue, 500ml"
-                  value={variantName}
-                  onChange={(e) => setVariantName(e.target.value)}
-                />
-                <span className="mt-1 block text-xs font-normal text-muted">
-                  Leave blank if the product comes in one kind only.
-                </span>
-              </label>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="block text-sm font-medium">
-                  SKU{" "}
-                  {form !== "variant_edit" && (
-                    <span className="font-normal text-muted">(optional)</span>
-                  )}
-                  <input
-                    className={`${field} mt-1.5 font-mono uppercase placeholder:font-sans placeholder:normal-case`}
-                    required={form === "variant_edit"}
-                    maxLength={80}
-                    placeholder={
-                      form === "variant_edit" ? "" : "Created automatically"
-                    }
-                    value={sku}
-                    onChange={(e) => setSku(e.target.value)}
-                  />
-                </label>
-                <label className="block text-sm font-medium">
-                  Barcode{" "}
-                  <span className="font-normal text-muted">(optional)</span>
-                  <input
-                    className={`${field} mt-1.5 font-mono`}
-                    maxLength={80}
-                    placeholder="Scan or type"
-                    value={barcode}
-                    onChange={(e) => setBarcode(e.target.value)}
-                  />
-                </label>
-              </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block text-sm font-medium">
                   Selling price ({current.currencyCode})
@@ -669,7 +622,7 @@ export default function ProductsPage() {
                 </label>
                 {form === "create" && (
                   <label className="block text-sm font-medium">
-                    Opening stock{" "}
+                    Starting quantity{" "}
                     <span className="font-normal text-muted">(optional)</span>
                     <input
                       className={`${field} mt-1.5`}
@@ -686,7 +639,9 @@ export default function ProductsPage() {
               </div>
               {form === "create" && (
                 <div>
-                  <p className="text-sm font-medium">Opening stock goes to</p>
+                  <p className="text-sm font-medium">
+                    Store receiving the starting stock
+                  </p>
                   <Select
                     ariaLabel="Store receiving the opening stock"
                     className={`${field} mt-1.5`}
@@ -710,6 +665,125 @@ export default function ProductsPage() {
                 </div>
               )}
             </>
+          )}
+          {form !== "edit" && (
+            <ProductOptions className="rounded-lg border border-line p-3">
+              {form === "create" && (
+                <summary className="cursor-pointer text-sm font-semibold">
+                  Size, item code and barcode
+                </summary>
+              )}
+              <div className="mt-3 space-y-4">
+                <label className="block text-sm font-medium">
+                  Size, colour or pack{" "}
+                  <span className="font-normal text-muted">(optional)</span>
+                  <input
+                    className={`${field} mt-1.5`}
+                    maxLength={100}
+                    placeholder="e.g. Large, Blue, 500ml"
+                    value={variantName}
+                    onChange={(e) => setVariantName(e.target.value)}
+                  />
+                  <span className="mt-1 block text-xs font-normal text-muted">
+                    Leave blank if the product comes in one kind only.
+                  </span>
+                </label>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block text-sm font-medium">
+                    Item code (SKU){" "}
+                    {form !== "variant_edit" && (
+                      <span className="font-normal text-muted">(optional)</span>
+                    )}
+                    <input
+                      className={`${field} mt-1.5 font-mono uppercase placeholder:font-sans placeholder:normal-case`}
+                      required={form === "variant_edit"}
+                      maxLength={80}
+                      placeholder={
+                        form === "variant_edit" ? "" : "Created automatically"
+                      }
+                      value={sku}
+                      onChange={(e) => setSku(e.target.value)}
+                    />
+                  </label>
+                  <label className="block text-sm font-medium">
+                    Barcode{" "}
+                    <span className="font-normal text-muted">(optional)</span>
+                    <input
+                      className={`${field} mt-1.5 font-mono`}
+                      maxLength={80}
+                      placeholder="Scan or type"
+                      value={barcode}
+                      onChange={(e) => setBarcode(e.target.value)}
+                    />
+                  </label>
+                </div>
+              </div>
+            </ProductOptions>
+          )}
+          {(form === "create" || form === "edit") && (
+            <details
+              className="rounded-lg border border-line p-3"
+              open={form === "edit" || undefined}
+            >
+              <summary className="cursor-pointer text-sm font-semibold">
+                Description and tax
+              </summary>
+              <div className="mt-3 space-y-4">
+                <label className="block text-sm font-medium">
+                  Description{" "}
+                  <span className="font-normal text-muted">(optional)</span>
+                  <textarea
+                    className={`${field} mt-1.5 resize-y`}
+                    rows={2}
+                    maxLength={2000}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                  />
+                </label>
+                <div>
+                  <p className="text-sm font-medium">Tax</p>
+                  <Select
+                    ariaLabel="Tax on this product"
+                    className={`${field} mt-1.5`}
+                    value={taxRateId}
+                    onValueChange={setTaxRateId}
+                    options={[
+                      { value: "", label: "No tax" },
+                      ...(taxRateId && !taxRates.some((r) => r.id === taxRateId)
+                        ? [
+                            {
+                              value: taxRateId,
+                              label: selected?.taxRateName ?? "Current rate",
+                            },
+                          ]
+                        : []),
+                      ...taxRates.map((rate) => ({
+                        value: rate.id,
+                        label: `${rate.name} · ${formatRate(rate.rateBps)} ${
+                          rate.inclusive ? "included" : "added"
+                        }`,
+                      })),
+                    ]}
+                  />
+                  <p className="mt-1 text-xs text-muted">
+                    {taxRates.length === 0 ? (
+                      <>
+                        No tax rates yet.{" "}
+                        <Link
+                          href={workspacePath(current.slug, "/taxes")}
+                          className="text-accent-ink hover:underline"
+                        >
+                          Add one in Taxes
+                        </Link>
+                        .
+                      </>
+                    ) : (
+                      "Applies to every variant. Past sales keep the tax they were sold with."
+                    )}
+                  </p>
+                </div>
+              </div>
+            </details>
           )}
           {error && (
             <p

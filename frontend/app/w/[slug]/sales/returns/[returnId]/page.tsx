@@ -23,7 +23,11 @@ export default function RefundReceiptPage() {
       })
       .catch((e) => {
         if (!cancelled)
-          setError(e instanceof Error ? e.message : "Could not open return.");
+          setError(
+            e instanceof Error
+              ? e.message
+              : "Could not open this return. Check your connection and try again.",
+          );
       });
     return () => {
       cancelled = true;

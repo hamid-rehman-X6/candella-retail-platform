@@ -29,7 +29,11 @@ export default function ReceiptPage() {
       })
       .catch((e) => {
         if (!cancelled)
-          setError(e instanceof Error ? e.message : "Could not open receipt.");
+          setError(
+            e instanceof Error
+              ? e.message
+              : "Could not open this receipt. Check your connection and try again.",
+          );
       });
     return () => {
       cancelled = true;

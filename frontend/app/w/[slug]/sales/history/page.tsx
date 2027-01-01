@@ -1,5 +1,11 @@
 "use client";
 
+import {
+  WorkspaceEmpty,
+  WorkspaceHeading,
+  WorkspaceLink,
+} from "@/components/app/workspace-ui";
+
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, Search } from "lucide-react";
@@ -114,12 +120,10 @@ export default function SalesHistoryPage() {
         >
           <ArrowLeft className="h-4 w-4" /> New sale
         </Link>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight">
-          Sales history
-        </h1>
-        <p className="mt-1 text-sm text-muted">
-          Find a completed sale and open its original receipt to reprint it.
-        </p>
+        <WorkspaceHeading
+          title="Sales history"
+          description="Find a completed sale, open its receipt or check whether it was returned."
+        />
       </div>
 
       <form
@@ -212,7 +216,12 @@ export default function SalesHistoryPage() {
           {error}
         </p>
       )}
-      <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
+      <div
+        role="region"
+        aria-label="Completed sales"
+        tabIndex={0}
+        className="overflow-x-auto rounded-2xl border border-line bg-surface"
+      >
         <table className="w-full min-w-[680px] text-left text-sm">
           <thead className="border-b border-line text-muted">
             <tr>
@@ -241,7 +250,7 @@ export default function SalesHistoryPage() {
                     className="text-accent-ink hover:underline"
                     href={workspacePath(current.slug, `/sales/${sale.id}`)}
                   >
-                    Open / reprint
+                    View receipt
                   </Link>
                 </td>
               </tr>
@@ -249,9 +258,16 @@ export default function SalesHistoryPage() {
           </tbody>
         </table>
         {!loading && !error && sales.length === 0 && (
-          <p className="p-8 text-center text-sm text-muted">
-            No completed sales match these filters.
-          </p>
+          <WorkspaceEmpty
+            className="rounded-none border-0 border-t"
+            title="No sales match"
+            description="Try a wider date range or remove a filter. Once you complete a sale, its receipt will appear here."
+            action={
+              <WorkspaceLink href={workspacePath(current.slug, "/sales")}>
+                Open checkout
+              </WorkspaceLink>
+            }
+          />
         )}
         {loading && (
           <p className="p-8 text-center text-sm text-muted">Loading sales...</p>

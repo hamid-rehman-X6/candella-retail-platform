@@ -1,5 +1,11 @@
 "use client";
 
+import {
+  WorkspaceEmpty,
+  WorkspaceHeading,
+  workspaceButton,
+} from "@/components/app/workspace-ui";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Archive, Pencil, Search, Users } from "lucide-react";
@@ -155,23 +161,23 @@ function CustomersWorkspace() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-12">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-semibold">Customers</h1>
-          <p className="mt-1 text-sm text-muted">
-            Keep contact details and purchase history in your workspace.
-          </p>
-        </div>
-        {manager && (
-          <button
-            type="button"
-            onClick={() => openForm()}
-            className="cursor-pointer rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-black hover:bg-accent-bright"
-          >
-            Add customer
-          </button>
-        )}
-      </div>
+      <WorkspaceHeading
+        title="Customers"
+        description="Keep customer details and find past purchases."
+        actions={
+          <>
+            {manager && (
+              <button
+                type="button"
+                onClick={() => openForm()}
+                className="cursor-pointer rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-black hover:bg-accent-bright"
+              >
+                Add customer
+              </button>
+            )}
+          </>
+        }
+      />
       {error && (
         <p
           role="alert"
@@ -210,7 +216,10 @@ function CustomersWorkspace() {
                 {key}
                 <input
                   className={`${field} mt-2`}
-                  type={key === "email" ? "email" : "text"}
+                  type={
+                    key === "email" ? "email" : key === "phone" ? "tel" : "text"
+                  }
+                  autoFocus={key === "name"}
                   maxLength={key === "name" ? 160 : key === "phone" ? 40 : 254}
                   value={form[key]}
                   onChange={(e) => setForm({ ...form, [key]: e.target.value })}
@@ -220,8 +229,8 @@ function CustomersWorkspace() {
             ))}
           </div>
           <p className="text-xs text-muted">
-            Add a phone or email. Active customers cannot share either contact
-            detail.
+            Phone and email are optional. Use contact details that belong to
+            this customer.
           </p>
           <div className="flex gap-3">
             <button
@@ -248,9 +257,44 @@ function CustomersWorkspace() {
           {loading ? (
             <p className="p-6 text-sm text-muted">Loading customers…</p>
           ) : customers.length === 0 ? (
-            <p className="p-6 text-sm text-muted">
-              No customers found. Walk-in sales are still available.
-            </p>
+            !error && (
+              <WorkspaceEmpty
+                className="rounded-none border-0"
+                title={
+                  search.trim() ? "No matching customers" : "No customers yet"
+                }
+                description={
+                  search.trim()
+                    ? "Try a shorter name, phone number or email address."
+                    : manager
+                      ? "Add a customer to keep their contact details and link future purchases. You can still sell to walk-in customers."
+                      : "You can still serve walk-in customers. Ask a manager if you need to add someone."
+                }
+                action={
+                  search.trim() ? (
+                    <button
+                      type="button"
+                      className={workspaceButton.secondary}
+                      onClick={() => {
+                        setSearch("");
+                        setOffset(0);
+                        setLoading(true);
+                      }}
+                    >
+                      Clear search
+                    </button>
+                  ) : manager && !formOpen ? (
+                    <button
+                      type="button"
+                      className={workspaceButton.primary}
+                      onClick={() => openForm()}
+                    >
+                      Add a customer
+                    </button>
+                  ) : undefined
+                }
+              />
+            )
           ) : (
             customers.map((customer) => (
               <button

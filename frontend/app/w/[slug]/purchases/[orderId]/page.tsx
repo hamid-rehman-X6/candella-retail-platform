@@ -192,7 +192,12 @@ export default function PurchaseDetailPage() {
             <h2 className="border-b border-line p-5 text-lg font-semibold">
               Ordered products
             </h2>
-            <div className="overflow-x-auto">
+            <div
+              className="overflow-x-auto"
+              role="region"
+              aria-label="Purchase order items"
+              tabIndex={0}
+            >
               <table className="w-full min-w-[560px] text-left text-sm">
                 <thead className="border-b border-line text-muted">
                   <tr>
@@ -290,7 +295,9 @@ export default function PurchaseDetailPage() {
           <section className="space-y-3 rounded-2xl border border-line bg-surface p-5">
             <h2 className="text-lg font-semibold">Delivery history</h2>
             {order.receipts.length === 0 ? (
-              <p className="text-sm text-muted">No deliveries received yet.</p>
+              <p className="text-sm text-muted">
+                Delivery history will appear here after stock is received.
+              </p>
             ) : (
               order.receipts.map((receipt) => (
                 <div

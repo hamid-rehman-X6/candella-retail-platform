@@ -51,7 +51,7 @@ export function ShiftPanel({
             href={workspacePath(current.slug, `/sales/shifts/${session.id}`)}
             className="font-medium text-accent-ink hover:underline"
           >
-            View drawer &amp; close shift
+            View cash drawer and close shift
           </Link>
         )}
       </div>
@@ -96,8 +96,8 @@ export function ShiftPanel({
         Open a shift on {register.name} to take cash
       </p>
       <p className="mt-1 text-xs text-muted">
-        Count the cash already in the drawer (the float). It is the starting
-        point when the shift is closed.
+        Count the cash already in the drawer. Candella uses this starting amount
+        when you close the shift.
       </p>
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <label className="min-w-48 flex-1 text-sm">

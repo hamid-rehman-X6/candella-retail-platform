@@ -1,5 +1,7 @@
 "use client";
 
+import { WorkspaceHeading } from "@/components/app/workspace-ui";
+
 import {
   useCallback,
   useEffect,
@@ -267,20 +269,19 @@ function SuppliersWorkspacePage() {
 
   return (
     <div className="space-y-6 pb-10">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Suppliers</h1>
-          <p className="mt-1 text-sm text-muted">
-            Keep supplier contacts and purchase costs linked to product
-            variants.
-          </p>
-        </div>
-        {editable && (
-          <button onClick={() => startSupplierForm()} className={button}>
-            <Plus className="mr-2 inline h-4 w-4" /> Add supplier
-          </button>
-        )}
-      </div>
+      <WorkspaceHeading
+        title="Suppliers"
+        description="Keep track of the businesses you buy stock from and the products they supply."
+        actions={
+          <>
+            {editable && (
+              <button onClick={() => startSupplierForm()} className={button}>
+                <Plus className="mr-2 inline h-4 w-4" /> Add supplier
+              </button>
+            )}
+          </>
+        }
+      />
 
       {error && (
         <p
@@ -353,7 +354,7 @@ function SuppliersWorkspacePage() {
             <div className="rounded-2xl border border-line bg-surface p-6 text-sm text-muted">
               {search
                 ? "No matching suppliers."
-                : "No suppliers yet. Add one to record where you buy stock."}
+                : "No suppliers yet. Add a supplier to keep their contact details and order stock from them."}
             </div>
           ) : (
             <div className="space-y-2">
@@ -536,7 +537,8 @@ function SuppliersWorkspacePage() {
                   <p className="mt-3 text-sm text-muted">Loading links…</p>
                 ) : sources.length === 0 ? (
                   <p className="mt-3 text-sm text-muted">
-                    No product variants linked yet.
+                    No products linked. Add a product below to record that this
+                    supplier can provide it.
                   </p>
                 ) : (
                   <div className="mt-3 divide-y divide-line rounded-xl border border-line">

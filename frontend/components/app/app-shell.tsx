@@ -5,12 +5,8 @@ import { AppProvider } from "@/components/app/app-context";
 import { Sidebar } from "@/components/app/sidebar";
 import { Topbar } from "@/components/app/topbar";
 import type { AuthUser, Workspace } from "@/lib/auth-api";
+import "./workspace.css";
 
-/**
- * The authenticated application frame: fixed sidebar + sticky topbar + content.
- * Seeded with the user and workspaces from the server so nothing refetches on
- * first paint. Owns the mobile drawer and desktop sidebar states.
- */
 export function AppShell({
   user,
   workspaces,
@@ -22,23 +18,32 @@ export function AppShell({
   current: Workspace;
   children: React.ReactNode;
 }) {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
 
   return (
     <AppProvider user={user} workspaces={workspaces} current={current}>
-      <div className="min-h-screen bg-canvas print:bg-white">
+      <div className="workspace-shell min-h-screen bg-canvas print:bg-white">
+        <a
+          href="#workspace-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-md focus:bg-surface focus:px-4 focus:py-3"
+        >
+          Skip to content
+        </a>
         <Sidebar
-          open={sidebarOpen}
-          onClose={() => setSidebarOpen(false)}
-          collapsed={sidebarCollapsed}
-          onToggleCollapsed={() => setSidebarCollapsed((value) => !value)}
+          collapsed={collapsed}
+          onToggle={() => setCollapsed((value) => !value)}
         />
         <div
-          className={`transition-[padding-left] duration-300 ease-in-out motion-reduce:transition-none print:pl-0 ${sidebarCollapsed ? "lg:pl-[72px]" : "lg:pl-64"}`}
+          className={
+            collapsed ? "lg:pl-[4.5rem] print:pl-0" : "lg:pl-60 print:pl-0"
+          }
         >
-          <Topbar onMenuClick={() => setSidebarOpen(true)} />
-          <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 print:max-w-none print:p-0">
+          <Topbar />
+          <main
+            id="workspace-content"
+            tabIndex={-1}
+            className="workspace-content mx-auto w-full max-w-[90rem] min-w-0 scroll-mt-20 px-4 py-6 sm:px-6 sm:py-8 lg:px-8 print:max-w-none print:p-0"
+          >
             {children}
           </main>
         </div>

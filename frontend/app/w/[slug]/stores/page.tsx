@@ -1,5 +1,7 @@
 "use client";
 
+import { WorkspaceHeading } from "@/components/app/workspace-ui";
+
 import {
   useCallback,
   useEffect,
@@ -180,7 +182,7 @@ export default function StoresPage() {
   if (!editable)
     return (
       <p role="alert" className="text-sm text-muted">
-        Only owners and admins can manage stores.
+        Ask a workspace owner or manager to change store settings.
       </p>
     );
   const selectedStore = stores.find((store) => store.id === selected);
@@ -188,11 +190,10 @@ export default function StoresPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 pb-10">
       <div>
-        <h1 className="text-2xl font-semibold">Stores</h1>
-        <p className="mt-1 text-sm text-muted">
-          Each location has its own stock. The default store remains available
-          to every cashier.
-        </p>
+        <WorkspaceHeading
+          title="Stores"
+          description="Manage locations, choose the store that opens by default, and give staff access to other locations."
+        />
       </div>
       {error && (
         <p
@@ -244,7 +245,6 @@ export default function StoresPage() {
                   </span>
                 )}
               </p>
-              <p className="mt-1 font-mono text-xs text-muted">{store.id}</p>
             </div>
             <div className="flex flex-wrap gap-2">
               <button
@@ -288,11 +288,11 @@ export default function StoresPage() {
           <div className="flex justify-between gap-4">
             <div>
               <h2 className="text-lg font-semibold">
-                Staff access: {selectedStore.name}
+                Who can use this store: {selectedStore.name}
               </h2>
               <p className="mt-1 text-sm text-muted">
-                Owners and admins can use every store. Grant cashiers access to
-                this location.
+                Owners and managers can use every store. Choose which team
+                members can use this one.
               </p>
             </div>
             <button
@@ -305,7 +305,9 @@ export default function StoresPage() {
           </div>
           <div className="mt-4 space-y-2">
             {members.length === 0 && (
-              <p className="text-sm text-muted">No active cashiers yet.</p>
+              <p className="text-sm text-muted">
+                There are no team members to assign yet.
+              </p>
             )}
             {members.map((member) => (
               <label
