@@ -1,11 +1,17 @@
 "use client";
 
+import { WorkspaceHeading } from "@/components/app/workspace-ui";
+
 import { Select } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/ui/modal";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/components/app/app-context";
+import {
+  isWorkspaceManager,
+  workspaceRoleName,
+} from "@/components/app/workspace-navigation";
 import { formatDate } from "@/lib/datetime";
 import { ApiError } from "@/lib/api";
 import { toast } from "@/lib/toast";
@@ -21,11 +27,9 @@ import {
 } from "@/lib/staff-api";
 
 const roles = ["member", "admin", "owner"] as const;
-const roleLabel = (role: StaffMember["role"]) =>
-  role.charAt(0).toUpperCase() + role.slice(1);
-
 export default function StaffPage() {
   const { current, user } = useApp();
+  const manager = isWorkspaceManager(current.role);
   const router = useRouter();
   const [members, setMembers] = useState<StaffMember[]>([]);
   const [invitations, setInvitations] = useState<StaffInvitation[]>([]);
@@ -44,6 +48,7 @@ export default function StaffPage() {
   }, [current.id]);
 
   useEffect(() => {
+    if (!manager) return;
     let cancelled = false;
     void listStaff(current.id)
       .then((result) => {
@@ -68,7 +73,7 @@ export default function StaffPage() {
     return () => {
       cancelled = true;
     };
-  }, [current.id]);
+  }, [current.id, manager]);
 
   async function action(work: () => Promise<unknown>, success: string) {
     setBusy(true);
@@ -83,7 +88,7 @@ export default function StaffPage() {
       ) {
         toast.error("Invitation saved, but email was not delivered", {
           description:
-            "Check your email sender settings, then use Resend on the pending invitation.",
+            "Use Resend on the pending invitation. If it still fails, ask whoever manages your Candella email to check delivery.",
           duration: 10000,
         });
       } else {
@@ -115,10 +120,10 @@ export default function StaffPage() {
     }, "Invitation sent. The recipient can sign in or create an account with that email.");
   }
 
-  if (current.role !== "owner" && current.role !== "admin") {
+  if (!manager) {
     return (
       <p role="alert" className="text-sm text-muted">
-        Only workspace owners and admins can manage staff.
+        Ask a workspace owner or manager to invite people or change access.
       </p>
     );
   }
@@ -126,11 +131,10 @@ export default function StaffPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-6 pb-10">
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight">Staff</h1>
-        <p className="mt-1 text-sm text-muted">
-          Invite cashiers and managers, change roles, or remove access to{" "}
-          {current.name}.
-        </p>
+        <WorkspaceHeading
+          title="Team"
+          description="Invite people to help run the business and choose what they can do."
+        />
       </div>
 
       <form
@@ -157,7 +161,7 @@ export default function StaffPage() {
             className="mt-2 w-full rounded-xl border border-line bg-canvas px-3 py-2.5 outline-none focus:border-accent"
             options={roles
               .filter((item) => current.role === "owner" || item !== "owner")
-              .map((item) => ({ value: item, label: roleLabel(item) }))}
+              .map((item) => ({ value: item, label: workspaceRoleName(item) }))}
           />
         </label>
         <button
@@ -167,6 +171,28 @@ export default function StaffPage() {
           Send invite
         </button>
       </form>
+      <details className="rounded-xl border border-line bg-surface px-4 py-3 text-sm">
+        <summary className="cursor-pointer font-semibold">
+          What can each role do?
+        </summary>
+        <dl className="mt-3 space-y-2 text-muted">
+          <div>
+            <dt className="font-semibold text-foreground">Team member</dt>
+            <dd>Use checkout and look up stock at stores they can access.</dd>
+          </div>
+          <div>
+            <dt className="font-semibold text-foreground">Manager</dt>
+            <dd>
+              Manage stock, purchase orders, reports, business settings and team
+              members.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-semibold text-foreground">Owner</dt>
+            <dd>Has manager access and can grant and manage ownership.</dd>
+          </div>
+        </dl>
+      </details>
 
       <section className="rounded-2xl border border-line bg-surface p-5">
         <h2 className="text-lg font-semibold">Members</h2>
@@ -185,7 +211,9 @@ export default function StaffPage() {
             Could not load staff. Retry
           </button>
         ) : members.length === 0 ? (
-          <p className="mt-4 text-sm text-muted">No staff found.</p>
+          <p className="mt-4 text-sm text-muted">
+            No team members to show. Use the invitation form to add someone.
+          </p>
         ) : (
           <div className="mt-4 divide-y divide-line">
             {members.map((member) => {
@@ -228,7 +256,10 @@ export default function StaffPage() {
                       .filter(
                         (item) => current.role === "owner" || item !== "owner",
                       )
-                      .map((item) => ({ value: item, label: roleLabel(item) }))}
+                      .map((item) => ({
+                        value: item,
+                        label: workspaceRoleName(item),
+                      }))}
                   />
                   <button
                     type="button"
@@ -250,7 +281,9 @@ export default function StaffPage() {
         {loadFailed ? (
           <p className="mt-4 text-sm text-muted">Staff list is unavailable.</p>
         ) : invitations.length === 0 ? (
-          <p className="mt-4 text-sm text-muted">No pending invitations.</p>
+          <p className="mt-4 text-sm text-muted">
+            Invitations will appear here until the person accepts.
+          </p>
         ) : (
           <div className="mt-4 divide-y divide-line">
             {invitations.map((invitation) => (

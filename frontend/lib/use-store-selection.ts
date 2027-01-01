@@ -3,14 +3,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listStores, type StoreLocation } from "@/lib/store-api";
 
+function storePreference(tenantId: string, nextId?: string) {
+  try {
+    const key = `candella.store.${tenantId}`;
+    if (nextId !== undefined) sessionStorage.setItem(key, nextId);
+    return sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 export function useStoreSelection(tenantId: string) {
-  const [stores, setStores] = useState<StoreLocation[]>([]);
+  const [loaded, setLoaded] = useState<{
+    tenantId: string;
+    stores: StoreLocation[];
+    error: string;
+  }>();
   const [selection, setSelection] = useState<{
     tenantId: string;
     id: string;
   } | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const loadID = useRef(0);
 
   const refresh = useCallback(async () => {
@@ -19,20 +32,22 @@ export function useStoreSelection(tenantId: string) {
     try {
       const data = await listStores(tenantId);
       if (requestID !== loadID.current) return;
-      setStores(data.stores);
-      const stored = sessionStorage.getItem(`candella.store.${tenantId}`);
+      const stored = storePreference(tenantId);
       const selected =
         data.stores.find((store) => store.id === stored && store.accessible) ??
         data.stores.find((store) => store.isDefault && store.accessible) ??
         data.stores.find((store) => store.accessible);
       setSelection({ tenantId, id: selected?.id ?? "" });
-      setError("");
+      setLoaded({ tenantId, stores: data.stores, error: "" });
     } catch (cause) {
       if (requestID !== loadID.current) return;
       setSelection({ tenantId, id: "" });
-      setError(
-        cause instanceof Error ? cause.message : "Could not load stores.",
-      );
+      setLoaded({
+        tenantId,
+        stores: [],
+        error:
+          cause instanceof Error ? cause.message : "Could not load stores.",
+      });
     } finally {
       if (requestID === loadID.current) setLoading(false);
     }
@@ -49,13 +64,23 @@ export function useStoreSelection(tenantId: string) {
     };
   }, [refresh]);
 
+  const current = loaded?.tenantId === tenantId ? loaded : undefined;
+  const stores = current?.stores ?? [];
   const storeId = selection?.tenantId === tenantId ? selection.id : "";
   const selectedStore = stores.find((store) => store.id === storeId) ?? null;
   function select(id: string) {
     if (!stores.some((store) => store.id === id && store.accessible)) return;
     setSelection({ tenantId, id });
-    sessionStorage.setItem(`candella.store.${tenantId}`, id);
+    storePreference(tenantId, id);
   }
 
-  return { stores, storeId, selectedStore, select, loading, error, refresh };
+  return {
+    stores,
+    storeId,
+    selectedStore,
+    select,
+    loading: loading || !current,
+    error: current?.error ?? "",
+    refresh,
+  };
 }

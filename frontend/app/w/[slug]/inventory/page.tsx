@@ -1,5 +1,14 @@
 "use client";
 
+import {
+  WorkspaceEmpty,
+  WorkspaceHeading,
+  WorkspaceLink,
+  WorkspaceNotice,
+  workspaceButton,
+  WorkspaceStoreStatus,
+} from "@/components/app/workspace-ui";
+
 import Link from "next/link";
 import {
   useCallback,
@@ -34,9 +43,10 @@ export default function InventoryPage() {
   const {
     stores,
     storeId,
-    selectedStore,
     select: selectStore,
+    loading: storesLoading,
     error: storeError,
+    refresh: retryStores,
   } = useStoreSelection(current.id);
   const editable = current.role === "owner" || current.role === "admin";
   const [items, setItems] = useState<StockItem[]>([]);
@@ -45,6 +55,7 @@ export default function InventoryPage() {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [listError, setListError] = useState("");
   const [selected, setSelected] = useState<StockItem | null>(null);
   const movementFormId = useId();
   const [kind, setKind] = useState<"receive" | "count">("receive");
@@ -63,7 +74,7 @@ export default function InventoryPage() {
       if (!storeId) return;
       const requestID = ++loadID.current;
       setLoading(true);
-      setError("");
+      setListError("");
       try {
         const [stock, ledger, counts] = await Promise.all([
           listStock(current.id, storeId, q),
@@ -79,7 +90,9 @@ export default function InventoryPage() {
         setHasMore(stock.items.length === 100);
       } catch (e) {
         if (requestID !== loadID.current) return;
-        setError(e instanceof Error ? e.message : "Could not load inventory.");
+        setListError(
+          e instanceof Error ? e.message : "Could not load inventory.",
+        );
       } finally {
         if (requestID === loadID.current) setLoading(false);
       }
@@ -189,14 +202,31 @@ export default function InventoryPage() {
     }
   }
 
+  if (!storeId) {
+    return (
+      <div className="space-y-6">
+        <WorkspaceHeading
+          title="Inventory"
+          description="Check what’s on the shelf and record stock coming in or going out."
+        />
+        <WorkspaceStoreStatus
+          loading={storesLoading}
+          error={storeError}
+          retry={() => void retryStores()}
+          settingsHref={
+            editable ? workspacePath(current.slug, "/stores") : undefined
+          }
+        />
+      </div>
+    );
+  }
   return (
     <div className="space-y-7">
       <div>
-        <h1 className="text-2xl font-semibold">Inventory</h1>
-        <p className="mt-1 text-sm text-muted">
-          Stock at {selectedStore?.name ?? "the selected store"}. Every change
-          is recorded in the movement history.
-        </p>
+        <WorkspaceHeading
+          title="Inventory"
+          description="Check what’s on the shelf and record stock coming in or going out."
+        />
       </div>
       <label className="block max-w-xs text-sm font-medium">
         Store
@@ -217,15 +247,10 @@ export default function InventoryPage() {
           ]}
         />
       </label>
-      {storeError && (
-        <p role="alert" className="text-sm text-danger-ink">
-          {storeError}
-        </p>
-      )}
       <div className="grid gap-3 sm:grid-cols-3">
         {[
-          ["Active variants", summary?.variantCount ?? "—"],
-          ["Units on hand", summary?.unitsOnHand ?? "—"],
+          ["Product options", summary?.variantCount ?? "—"],
+          ["Units in stock", summary?.unitsOnHand ?? "—"],
           ["Out of stock", summary?.outOfStock ?? "—"],
         ].map(([label, value]) => (
           <div
@@ -254,7 +279,7 @@ export default function InventoryPage() {
         <Search className="absolute top-3 left-3 text-muted" size={17} />
         <input
           className={`${field} pl-10`}
-          placeholder="Search product, variant, SKU or barcode"
+          placeholder="Search by product, item code or barcode"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -267,35 +292,62 @@ export default function InventoryPage() {
           {error}
         </p>
       )}
-      {loading ? (
-        <p className="text-sm text-muted">Loading inventory…</p>
-      ) : items.length === 0 ? (
-        <div className="rounded-2xl border border-line bg-surface p-10 text-center">
-          <h2 className="font-semibold">
-            {search ? "No matching stock" : "No products to stock yet"}
-          </h2>
-          <p className="mt-1 text-sm text-muted">
-            {search
-              ? "Try a different search."
-              : "Create a product first, then receive its starting stock."}
-          </p>
-          {!search && (
-            <Link
-              className="mt-4 inline-block text-sm text-accent-ink"
-              href={workspacePath(current.slug, "/products")}
+      {listError ? (
+        <WorkspaceNotice
+          error
+          action={
+            <button
+              type="button"
+              className={workspaceButton.secondary}
+              onClick={() => void refresh()}
             >
-              Go to Products →
-            </Link>
-          )}
-        </div>
+              Try again
+            </button>
+          }
+        >
+          {listError}
+        </WorkspaceNotice>
+      ) : loading ? (
+        <WorkspaceNotice>Loading inventory…</WorkspaceNotice>
+      ) : items.length === 0 ? (
+        <WorkspaceEmpty
+          title={search ? "No matching stock" : "No stock items yet"}
+          description={
+            search
+              ? "Try another product name or item code."
+              : editable
+                ? "Add a product first. Then record how many units are on the shelf."
+                : "Products and stock quantities appear here when a manager adds them."
+          }
+          action={
+            search ? (
+              <button
+                type="button"
+                className={workspaceButton.secondary}
+                onClick={() => setSearch("")}
+              >
+                Clear search
+              </button>
+            ) : (
+              <WorkspaceLink href={workspacePath(current.slug, "/products")}>
+                {editable ? "Go to products" : "View products"}
+              </WorkspaceLink>
+            )
+          }
+        />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
-          <table className="w-full min-w-[650px] text-left text-sm">
+        <div
+          className="overflow-x-auto rounded-xl border border-line bg-surface"
+          role="region"
+          aria-label="Stock levels"
+          tabIndex={0}
+        >
+          <table className="w-full min-w-[600px] text-left text-sm">
             <thead className="border-b border-line text-muted">
               <tr>
                 <th className="px-5 py-3 font-medium">Product / variant</th>
-                <th className="px-5 py-3 font-medium">SKU</th>
-                <th className="px-5 py-3 font-medium">On hand</th>
+                <th className="px-5 py-3 font-medium">Item code</th>
+                <th className="px-5 py-3 font-medium">In stock</th>
                 <th className="px-5 py-3 font-medium">Action</th>
               </tr>
             </thead>
@@ -320,14 +372,14 @@ export default function InventoryPage() {
                           onClick={() => open(item, "receive")}
                           className="rounded-lg border border-line px-2 py-1.5 text-xs hover:border-accent"
                         >
-                          Receive
+                          Receive stock
                         </button>
                         <button
                           type="button"
                           onClick={() => open(item, "count")}
                           className="rounded-lg border border-line px-2 py-1.5 text-xs hover:border-accent"
                         >
-                          Correct count
+                          Update count
                         </button>
                         <button
                           type="button"
@@ -357,7 +409,7 @@ export default function InventoryPage() {
         </button>
       )}
       <section>
-        <h2 className="text-lg font-semibold">Recent movements</h2>
+        <h2 className="text-lg font-semibold">Stock history</h2>
         <p className="mt-1 text-sm text-muted">
           Vendor deliveries, stock receipts, count corrections and sales appear
           here after they are saved.

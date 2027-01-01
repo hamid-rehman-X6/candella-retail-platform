@@ -147,7 +147,7 @@ export default function ShiftPage() {
           </div>
 
           <section className="rounded-2xl border border-line bg-surface p-5">
-            <h2 className="text-lg font-semibold">Drawer</h2>
+            <h2 className="text-lg font-semibold">Cash drawer</h2>
             <dl className="mt-2 divide-y divide-line text-sm">
               <Row
                 label="Opening cash"
@@ -205,7 +205,7 @@ export default function ShiftPage() {
               className="space-y-4 rounded-2xl border border-line bg-surface p-5"
             >
               <div>
-                <h2 className="text-lg font-semibold">Close shift</h2>
+                <h2 className="text-lg font-semibold">Close cash shift</h2>
                 <p className="mt-1 text-sm text-muted">
                   Count the cash in the drawer and enter the total. After
                   closing, no more sales can go into this shift.
@@ -257,7 +257,7 @@ export default function ShiftPage() {
                 disabled={!canSubmit}
                 className="w-full rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-black hover:bg-accent-bright disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {busy ? "Closing…" : "Close shift"}
+                {busy ? "Closing…" : "Close cash shift"}
               </button>
             </form>
           )}

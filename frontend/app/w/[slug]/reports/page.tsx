@@ -1,5 +1,12 @@
 "use client";
 
+import {
+  WorkspaceHeading,
+  WorkspaceNotice,
+  WorkspaceStoreStatus,
+  workspaceButton,
+} from "@/components/app/workspace-ui";
+
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Download,
@@ -8,7 +15,7 @@ import {
   RotateCcw,
   Boxes,
 } from "lucide-react";
-import { useApp } from "@/components/app/app-context";
+import { useApp, workspacePath } from "@/components/app/app-context";
 import { Select } from "@/components/ui/select";
 import { useStoreSelection } from "@/lib/use-store-selection";
 import { formatMoney } from "@/lib/money";
@@ -41,7 +48,9 @@ function ReportsWorkspace() {
     stores,
     storeId,
     select,
+    loading: storesLoading,
     error: storeError,
+    refresh: retryStores,
   } = useStoreSelection(current.id);
   const canView = current.role === "owner" || current.role === "admin";
   const [from, setFrom] = useState(() =>
@@ -96,7 +105,17 @@ function ReportsWorkspace() {
       setError("Choose a valid date range of up to 366 days.");
       return;
     }
+    setReport(null);
     setApplied({ from, to });
+  }
+
+  function choosePeriod(days: number) {
+    const end = businessToday(current.timezone);
+    const start = daysBefore(end, days - 1);
+    setFrom(start);
+    setTo(end);
+    setReport(null);
+    setApplied({ from: start, to: end });
   }
   async function download() {
     if (!report || exporting) return;
@@ -119,29 +138,73 @@ function ReportsWorkspace() {
   if (!canView)
     return (
       <div className="mx-auto max-w-5xl p-6 text-sm text-muted">
-        Ask a workspace owner or admin for reports access.
+        Ask a workspace owner or manager for access to reports.
       </div>
     );
   const money = (n: number) =>
     formatMoney(n, report?.currencyCode ?? current.currencyCode);
+  if (!storeId) {
+    return (
+      <div className="space-y-6">
+        <WorkspaceHeading
+          title="Reports"
+          description="Choose a store and dates to review sales, refunds and changes in stock."
+        />
+        <WorkspaceStoreStatus
+          loading={storesLoading}
+          error={storeError}
+          retry={() => void retryStores()}
+          settingsHref={
+            canView ? workspacePath(current.slug, "/stores") : undefined
+          }
+        />
+      </div>
+    );
+  }
   return (
     <div className="mx-auto max-w-7xl space-y-6 pb-12">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-semibold">Reports</h1>
-          <p className="mt-1 text-sm text-muted">
-            Reconcile cash sales, refunds and stock movements by store and
-            business day.
-          </p>
-        </div>
+      <WorkspaceHeading
+        title="Reports"
+        description="Choose a store and dates to review sales, refunds and changes in stock."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => void download()}
+              disabled={!report || loading || exporting}
+              className={button}
+            >
+              <Download className="h-4 w-4" />
+              {exporting ? "Exporting…" : "Download spreadsheet"}
+            </button>
+          </>
+        }
+      />
+      <div
+        className="flex flex-wrap gap-2"
+        aria-label="Common date ranges"
+        role="group"
+      >
         <button
           type="button"
-          onClick={() => void download()}
-          disabled={!report || loading || exporting}
-          className={button}
+          className={workspaceButton.secondary}
+          onClick={() => choosePeriod(1)}
         >
-          <Download className="h-4 w-4" />
-          {exporting ? "Exporting…" : "Export CSV"}
+          Today
+        </button>
+        <button
+          type="button"
+          className={workspaceButton.secondary}
+          onClick={() => choosePeriod(7)}
+        >
+          Last 7 days
+        </button>
+        <button
+          type="button"
+          className={workspaceButton.secondary}
+          onClick={() => choosePeriod(30)}
+        >
+          Last 30 days
         </button>
       </div>
       <form
@@ -189,18 +252,18 @@ function ReportsWorkspace() {
           />
         </label>
         <button type="submit" disabled={!storeId || loading} className={button}>
-          Apply dates
+          Show report
         </button>
       </form>
-      {(error || storeError) && (
+      {error && (
         <p
           role="alert"
           className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-danger-ink"
         >
-          {error || storeError}
+          {error}
         </p>
       )}
-      {loading && <p className="text-sm text-muted">Calculating report…</p>}
+      {loading && <WorkspaceNotice>Preparing your report…</WorkspaceNotice>}
       {report && (
         <>
           <p className="text-sm text-muted">
@@ -255,7 +318,12 @@ function ReportsWorkspace() {
             <h2 className="border-b border-line p-5 text-lg font-semibold">
               Daily cash summary
             </h2>
-            <div className="overflow-x-auto">
+            <div
+              role="region"
+              aria-label="Daily sales report"
+              tabIndex={0}
+              className="overflow-x-auto"
+            >
               <table className="w-full min-w-[820px] text-left text-sm">
                 <thead className="border-b border-line text-muted">
                   <tr>

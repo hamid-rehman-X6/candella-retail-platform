@@ -1,0 +1,39 @@
+/* Workspace surfaces and keyboard feedback use Candella's shared theme tokens. */
+.workspace-shell :focus-visible,
+.workspace-dialog :focus-visible {
+  outline: 2px solid var(--color-accent-ink);
+  outline-offset: 3px;
+}
+
+body:has(dialog.workspace-dialog[open]) {
+  overflow: hidden;
+}
+
+.workspace-content :is(input, select, textarea, button, a)[id] {
+  scroll-margin-top: 5rem;
+}
+
+.workspace-content :is(th, td) {
+  vertical-align: middle;
+}
+
+.workspace-content :is(td, dd, h1, h2, h3) {
+  overflow-wrap: anywhere;
+}
+
+.workspace-content table th {
+  font-weight: 600;
+}
+
+.workspace-content table tbody tr:hover {
+  background-color: color-mix(in srgb, var(--color-surface-2) 50%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-shell *,
+  .workspace-dialog * {
+    scroll-behavior: auto;
+    transition-duration: 0s;
+    animation-duration: 0s;
+  }
+}

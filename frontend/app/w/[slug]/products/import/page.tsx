@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  WorkspaceHeading,
+  WorkspaceStoreStatus,
+} from "@/components/app/workspace-ui";
+
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { ArrowLeft, Download, Upload } from "lucide-react";
@@ -21,7 +26,9 @@ export default function ImportProductsPage() {
     storeId,
     selectedStore,
     select: selectStore,
+    loading: storesLoading,
     error: storeError,
+    refresh: retryStores,
   } = useStoreSelection(current.id);
   const [file, setFile] = useState<File | null>(null);
   const [mode, setMode] = useState<"create" | "update">("create");
@@ -127,6 +134,24 @@ export default function ImportProductsPage() {
       </p>
     );
 
+  if (!storeId) {
+    return (
+      <div className="space-y-6">
+        <WorkspaceHeading
+          title="Import products from a spreadsheet"
+          description="Upload a CSV spreadsheet. Review the products and starting quantities before saving anything."
+        />
+        <WorkspaceStoreStatus
+          loading={storesLoading}
+          error={storeError}
+          retry={() => void retryStores()}
+          settingsHref={
+            editable ? workspacePath(current.slug, "/stores") : undefined
+          }
+        />
+      </div>
+    );
+  }
   return (
     <div className="mx-auto max-w-5xl space-y-6 pb-10">
       <div>
@@ -136,23 +161,17 @@ export default function ImportProductsPage() {
         >
           <ArrowLeft className="h-4 w-4" /> Products
         </Link>
-        <h1 className="mt-3 text-3xl font-semibold">Import products</h1>
-        <p className="mt-1 text-sm text-muted">
-          Preview the CSV before any product or stock changes are saved.
-        </p>
+        <WorkspaceHeading
+          title="Import products from a spreadsheet"
+          description="Upload a CSV spreadsheet. Review the products and starting quantities before saving anything."
+        />
       </div>
-
       {error && (
         <p
           role="alert"
           className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-danger-ink"
         >
           {error}
-        </p>
-      )}
-      {storeError && (
-        <p role="alert" className="text-sm text-danger-ink">
-          {storeError}
         </p>
       )}
 
@@ -232,7 +251,10 @@ export default function ImportProductsPage() {
               className="mt-2 block w-full rounded-xl border border-line bg-canvas p-2.5 text-sm"
               options={[
                 { value: "create", label: "Create new products only" },
-                { value: "update", label: "Update existing products by SKU" },
+                {
+                  value: "update",
+                  label: "Update existing products by SKU",
+                },
               ]}
             />
           </label>

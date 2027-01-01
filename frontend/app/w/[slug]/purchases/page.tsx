@@ -1,5 +1,12 @@
 "use client";
 
+import {
+  WorkspaceEmpty,
+  WorkspaceHeading,
+  WorkspaceStoreStatus,
+  workspaceButton,
+} from "@/components/app/workspace-ui";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -40,7 +47,9 @@ function PurchasesWorkspace() {
     stores,
     storeId,
     select,
+    loading: storesLoading,
     error: storeError,
+    refresh: retryStores,
   } = useStoreSelection(current.id);
   const manager = current.role === "owner" || current.role === "admin";
   const [supplierSearch, setSupplierSearch] = useState("");
@@ -55,6 +64,7 @@ function PurchasesWorkspace() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [listLoading, setListLoading] = useState(false);
+  const [creating, setCreating] = useState(false);
   const requestKey = useRef<string | null>(null);
 
   useEffect(() => {
@@ -62,6 +72,7 @@ function PurchasesWorkspace() {
       const params = new URLSearchParams(window.location.search);
       const sku = params.get("sku");
       const id = params.get("supplierId");
+      if (sku || id) setCreating(true);
       if (sku) setProductSearch(sku);
       if (id) {
         setSupplierId(id);
@@ -246,21 +257,50 @@ function PurchasesWorkspace() {
         Ask a workspace owner for purchase order access.
       </div>
     );
+  if (!storeId) {
+    return (
+      <div className="space-y-6">
+        <WorkspaceHeading
+          title="Purchase orders"
+          description="Create and approve orders for suppliers. Record deliveries as the stock arrives."
+        />
+        <WorkspaceStoreStatus
+          loading={storesLoading}
+          error={storeError}
+          retry={() => void retryStores()}
+          settingsHref={
+            manager ? workspacePath(current.slug, "/stores") : undefined
+          }
+        />
+      </div>
+    );
+  }
   return (
     <div className="mx-auto max-w-7xl space-y-6 pb-12">
-      <div>
-        <h1 className="text-3xl font-semibold">Purchases</h1>
-        <p className="mt-1 text-sm text-muted">
-          Order stock from a supplier, approve it, then receive each delivery
-          once.
-        </p>
-      </div>
-      {(error || storeError) && (
+      <WorkspaceHeading
+        title="Purchase orders"
+        description="Create and approve orders for suppliers. Record deliveries as the stock arrives."
+        actions={
+          <button
+            type="button"
+            aria-expanded={creating}
+            aria-controls={creating ? "new-purchase" : undefined}
+            className={
+              creating ? workspaceButton.secondary : workspaceButton.primary
+            }
+            disabled={busy}
+            onClick={() => setCreating((value) => !value)}
+          >
+            {creating ? "Hide order form" : "New purchase order"}
+          </button>
+        }
+      />
+      {error && (
         <p
           role="alert"
           className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-danger-ink"
         >
-          {error || storeError}
+          {error}
         </p>
       )}
       <label className="block max-w-xs text-sm font-medium">
@@ -277,183 +317,227 @@ function PurchasesWorkspace() {
         />
       </label>
       {storeId && (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(340px,430px)]">
-          <section className="space-y-4 rounded-2xl border border-line bg-surface p-5">
-            <h2 className="text-lg font-semibold">New purchase order</h2>
-            <label className="block text-sm font-medium">
-              Find supplier
-              <input
-                className={`${field} mt-2`}
-                placeholder="Search suppliers"
-                value={supplierSearch}
-                onChange={(e) => setSupplierSearch(e.target.value)}
-                disabled={busy}
-              />
-            </label>
-            <Select
-              ariaLabel="Supplier"
-              className={field}
-              value={supplierId}
-              disabled={busy}
-              onValueChange={(id) => {
-                setSupplierId(id);
-                setSources([]);
-                requestKey.current = null;
-              }}
-              options={[
-                { value: "", label: "Select supplier" },
-                ...[
-                  ...(supplierId && !suppliers.some((s) => s.id === supplierId)
-                    ? [{ id: supplierId, name: "Selected supplier" }]
-                    : []),
-                  ...suppliers,
-                ].map((s) => ({ value: s.id, label: s.name })),
-              ]}
-            />
-            <label className="block text-sm font-medium">
-              Search product or SKU
-              <span className="relative mt-2 block">
-                <Search className="absolute top-3 left-3 h-4 w-4 text-muted" />
+        <div
+          className={
+            creating
+              ? "grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(340px,430px)]"
+              : "grid gap-6"
+          }
+        >
+          {creating && (
+            <section
+              id="new-purchase"
+              className="space-y-4 rounded-xl border border-line bg-surface p-5"
+            >
+              <div>
+                <h2 className="scroll-mt-24 text-lg font-semibold">
+                  New purchase order
+                </h2>
+                <p className="mt-1 text-sm text-muted">
+                  Choose a supplier, then add products and quantities.
+                </p>
+              </div>
+              <label className="block text-sm font-medium">
+                Find supplier
                 <input
-                  className={`${field} pl-10`}
-                  placeholder="Product name, SKU or barcode"
-                  value={productSearch}
-                  onChange={(e) => setProductSearch(e.target.value)}
+                  className={`${field} mt-2`}
+                  placeholder="Search suppliers"
+                  value={supplierSearch}
+                  onChange={(e) => setSupplierSearch(e.target.value)}
                   disabled={busy}
                 />
-              </span>
-            </label>
-            <div className="max-h-64 space-y-2 overflow-y-auto">
-              {products
-                .filter(
-                  (item) =>
-                    !lines.some(
-                      (line) => line.item.variantId === item.variantId,
-                    ),
-                )
-                .map((item) => (
-                  <button
-                    key={item.variantId}
-                    type="button"
-                    onClick={() => add(item)}
-                    className="flex w-full cursor-pointer justify-between gap-3 rounded-xl border border-line p-3 text-left text-sm hover:border-accent/50"
-                  >
-                    <span>
-                      {item.productName} · {item.variantName}
-                      <span className="block font-mono text-xs text-muted">
-                        {item.sku}
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-accent-ink">Add</span>
-                  </button>
-                ))}
-              {products.length === 0 && (
+              </label>
+              {suppliers.length === 0 && !supplierSearch && (
                 <p className="text-sm text-muted">
-                  No matching active products.
+                  Need to add a supplier?{" "}
+                  <Link
+                    href={workspacePath(current.slug, "/suppliers")}
+                    className="font-semibold text-accent-ink hover:underline"
+                  >
+                    Open suppliers
+                  </Link>
+                  .
                 </p>
               )}
-            </div>
-            {lines.length > 0 && (
-              <form
-                onSubmit={(e) => void submit(e)}
-                className="space-y-3 border-t border-line pt-4"
-              >
-                <h3 className="font-semibold">Order lines</h3>
-                {lines.map((line) => (
-                  <div
-                    key={line.item.variantId}
-                    className="grid gap-2 rounded-xl border border-line p-3 sm:grid-cols-[minmax(0,1fr)_80px_110px_32px] sm:items-end"
-                  >
-                    <span className="min-w-0 text-sm">
-                      <span className="block truncate font-medium">
-                        {line.item.productName} · {line.item.variantName}
-                      </span>
-                      <span className="font-mono text-xs text-muted">
-                        {line.item.sku}
-                      </span>
-                    </span>
-                    <label className="text-xs text-muted">
-                      Units
-                      <input
-                        className={`${field} mt-1`}
-                        type="number"
-                        min="1"
-                        max="1000000"
-                        step="1"
-                        value={line.quantity}
-                        onChange={(e) =>
-                          changeLine(line.item.variantId, {
-                            quantity: e.target.value,
-                          })
-                        }
-                      />
-                    </label>
-                    <label className="text-xs text-muted">
-                      Unit cost
-                      <input
-                        className={`${field} mt-1`}
-                        inputMode="decimal"
-                        placeholder="0.00"
-                        value={line.cost}
-                        onChange={(e) =>
-                          changeLine(line.item.variantId, {
-                            cost: e.target.value,
-                          })
-                        }
-                      />
-                    </label>
+              <Select
+                ariaLabel="Supplier"
+                className={field}
+                value={supplierId}
+                disabled={busy}
+                onValueChange={(id) => {
+                  setSupplierId(id);
+                  setSources([]);
+                  requestKey.current = null;
+                }}
+                options={[
+                  { value: "", label: "Select supplier" },
+                  ...[
+                    ...(supplierId &&
+                    !suppliers.some((s) => s.id === supplierId)
+                      ? [{ id: supplierId, name: "Selected supplier" }]
+                      : []),
+                    ...suppliers,
+                  ].map((s) => ({ value: s.id, label: s.name })),
+                ]}
+              />
+              <label className="block text-sm font-medium">
+                Search product or SKU
+                <span className="relative mt-2 block">
+                  <Search className="absolute top-3 left-3 h-4 w-4 text-muted" />
+                  <input
+                    className={`${field} pl-10`}
+                    placeholder="Product name, SKU or barcode"
+                    value={productSearch}
+                    onChange={(e) => setProductSearch(e.target.value)}
+                    disabled={busy}
+                  />
+                </span>
+              </label>
+              <div className="max-h-64 space-y-2 overflow-y-auto">
+                {products
+                  .filter(
+                    (item) =>
+                      !lines.some(
+                        (line) => line.item.variantId === item.variantId,
+                      ),
+                  )
+                  .map((item) => (
                     <button
+                      key={item.variantId}
                       type="button"
-                      onClick={() => {
-                        setLines((old) =>
-                          old.filter(
-                            (other) =>
-                              other.item.variantId !== line.item.variantId,
-                          ),
-                        );
-                        requestKey.current = null;
-                      }}
-                      aria-label={`Remove ${line.item.sku}`}
-                      className="cursor-pointer rounded-lg p-2 text-danger-ink"
+                      onClick={() => add(item)}
+                      className="flex w-full cursor-pointer justify-between gap-3 rounded-xl border border-line p-3 text-left text-sm hover:border-accent/50"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <span>
+                        {item.productName} · {item.variantName}
+                        <span className="block font-mono text-xs text-muted">
+                          {item.sku}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-accent-ink">Add</span>
                     </button>
-                  </div>
-                ))}
-                <p className="text-right text-sm font-semibold">
-                  Order total:{" "}
-                  {Number.isFinite(total)
-                    ? formatMoney(total, current.currencyCode)
-                    : "—"}
-                </p>
-                <button
-                  type="submit"
-                  disabled={
-                    !valid ||
-                    !supplierId ||
-                    busy ||
-                    !Number.isSafeInteger(total) ||
-                    total > 1_000_000_000_000
-                  }
-                  className={button}
+                  ))}
+                {products.length === 0 && (
+                  <p className="text-sm text-muted">
+                    No matching active products.
+                  </p>
+                )}
+              </div>
+              {lines.length > 0 && (
+                <form
+                  onSubmit={(e) => void submit(e)}
+                  className="space-y-3 border-t border-line pt-4"
                 >
-                  {busy ? "Creating…" : "Create draft order"}
-                </button>
-                <p className="text-xs text-muted">
-                  A draft does not change stock. Review and approve it before
-                  recording a delivery.
-                </p>
-              </form>
-            )}
-          </section>
+                  <h3 className="font-semibold">Products in the order</h3>
+                  {lines.map((line) => (
+                    <div
+                      key={line.item.variantId}
+                      className="grid gap-2 rounded-xl border border-line p-3 sm:grid-cols-[minmax(0,1fr)_80px_110px_32px] sm:items-end"
+                    >
+                      <span className="min-w-0 text-sm">
+                        <span className="block truncate font-medium">
+                          {line.item.productName} · {line.item.variantName}
+                        </span>
+                        <span className="font-mono text-xs text-muted">
+                          {line.item.sku}
+                        </span>
+                      </span>
+                      <label className="text-xs text-muted">
+                        Units
+                        <input
+                          className={`${field} mt-1`}
+                          type="number"
+                          min="1"
+                          max="1000000"
+                          step="1"
+                          value={line.quantity}
+                          onChange={(e) =>
+                            changeLine(line.item.variantId, {
+                              quantity: e.target.value,
+                            })
+                          }
+                        />
+                      </label>
+                      <label className="text-xs text-muted">
+                        Cost per item
+                        <input
+                          className={`${field} mt-1`}
+                          inputMode="decimal"
+                          placeholder="0.00"
+                          value={line.cost}
+                          onChange={(e) =>
+                            changeLine(line.item.variantId, {
+                              cost: e.target.value,
+                            })
+                          }
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLines((old) =>
+                            old.filter(
+                              (other) =>
+                                other.item.variantId !== line.item.variantId,
+                            ),
+                          );
+                          requestKey.current = null;
+                        }}
+                        aria-label={`Remove ${line.item.sku}`}
+                        className="cursor-pointer rounded-lg p-2 text-danger-ink"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))}
+                  <p className="text-right text-sm font-semibold">
+                    Order total:{" "}
+                    {Number.isFinite(total)
+                      ? formatMoney(total, current.currencyCode)
+                      : "—"}
+                  </p>
+                  <button
+                    type="submit"
+                    disabled={
+                      !valid ||
+                      !supplierId ||
+                      busy ||
+                      !Number.isSafeInteger(total) ||
+                      total > 1_000_000_000_000
+                    }
+                    className={button}
+                  >
+                    {busy ? "Creating…" : "Create draft order"}
+                  </button>
+                  <p className="text-xs text-muted">
+                    A draft does not change stock. Review and approve it before
+                    recording a delivery.
+                  </p>
+                </form>
+              )}
+            </section>
+          )}
           <section className="space-y-4 rounded-2xl border border-line bg-surface p-5">
-            <h2 className="text-lg font-semibold">Purchase orders</h2>
+            <h2 className="text-lg font-semibold">Orders for this store</h2>
             {listLoading ? (
               <p className="text-sm text-muted">Loading orders…</p>
             ) : orders.length === 0 ? (
-              <p className="text-sm text-muted">
-                No purchase orders for this store yet.
-              </p>
+              <WorkspaceEmpty
+                className="border-0 p-0 sm:p-0"
+                title="No orders yet"
+                description="Start an order when you need more stock. Choose a supplier, then add the products and quantities you need."
+                action={
+                  !creating && (
+                    <button
+                      type="button"
+                      className={workspaceButton.secondary}
+                      onClick={() => setCreating(true)}
+                    >
+                      Start an order
+                    </button>
+                  )
+                }
+              />
             ) : (
               orders.map((order) => (
                 <Link

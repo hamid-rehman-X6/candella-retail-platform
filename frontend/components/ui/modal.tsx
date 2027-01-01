@@ -64,17 +64,39 @@ export function Modal({
     if (scrollbar > 0) body.style.paddingRight = `${scrollbar}px`;
 
     const panel = panelRef.current;
-    const first = panel?.querySelector<HTMLElement>(
-      "[autofocus], input:not([type=hidden]):not(:disabled), textarea:not(:disabled), select:not(:disabled), button:not(:disabled):not([data-modal-close])",
-    );
+    const first =
+      panel?.querySelector<HTMLElement>("[data-modal-initial-focus]") ??
+      panel?.querySelector<HTMLElement>(
+        "input:not([type=hidden]):not(:disabled), textarea:not(:disabled), select:not(:disabled), button:not(:disabled):not([data-modal-close])",
+      );
     (first ?? panel)?.focus();
 
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape" || busyRef.current) return;
-      // A dropdown open inside the dialog handles its own Escape first.
       if (event.defaultPrevented) return;
-      event.preventDefault();
-      closeRef.current();
+      if (event.key === "Escape" && !busyRef.current) {
+        event.preventDefault();
+        closeRef.current();
+      }
+      if (event.key !== "Tab" || !panel) return;
+      const stops = Array.from(
+        panel.querySelectorAll<HTMLElement>(
+          "a[href], button, input:not([type=hidden]), select, textarea, summary, [tabindex]",
+        ),
+      ).filter(
+        (node) =>
+          node.tabIndex >= 0 &&
+          !node.matches(":disabled") &&
+          node.getClientRects().length > 0,
+      );
+      const index = stops.indexOf(document.activeElement as HTMLElement);
+      if (
+        !stops.length ||
+        index < 0 ||
+        (event.shiftKey ? index === 0 : index === stops.length - 1)
+      ) {
+        event.preventDefault();
+        (stops[event.shiftKey ? stops.length - 1 : 0] ?? panel).focus();
+      }
     }
     document.addEventListener("keydown", onKeyDown);
     return () => {
@@ -103,7 +125,7 @@ export function Modal({
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         className={cn(
-          "flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-canvas-raised shadow-2xl outline-none sm:max-h-[88dvh] sm:rounded-2xl",
+          "workspace-dialog flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-canvas-raised shadow-2xl outline-none sm:max-h-[88dvh] sm:rounded-2xl",
           widths[size],
         )}
       >
@@ -127,7 +149,7 @@ export function Modal({
             onClick={onClose}
             disabled={busy}
             aria-label="Close"
-            className="-mr-1 shrink-0 cursor-pointer rounded-lg p-1.5 text-muted transition-colors hover:bg-surface hover:text-foreground disabled:opacity-40"
+            className="-mr-1 grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-muted transition-colors hover:bg-surface hover:text-foreground disabled:opacity-40"
           >
             <X size={18} />
           </button>
@@ -190,7 +212,7 @@ export function ConfirmDialog({
         <>
           <button
             type="button"
-            autoFocus
+            data-modal-initial-focus
             disabled={busy}
             onClick={onCancel}
             className={modalButton.secondary}

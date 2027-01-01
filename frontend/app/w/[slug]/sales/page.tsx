@@ -1,5 +1,12 @@
 "use client";
 
+import {
+  WorkspaceEmpty,
+  WorkspaceHeading,
+  WorkspaceLink,
+  WorkspaceStoreStatus,
+} from "@/components/app/workspace-ui";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -8,6 +15,7 @@ import { useApp, workspacePath } from "@/components/app/app-context";
 import { useStoreSelection } from "@/lib/use-store-selection";
 import { useCounter } from "@/lib/use-counter";
 import { Select } from "@/components/ui/select";
+import { ConfirmDialog } from "@/components/ui/modal";
 import { ShiftPanel } from "@/components/app/shift-panel";
 import { ApiError } from "@/lib/api";
 import { listStock, type StockItem } from "@/lib/catalog-api";
@@ -45,9 +53,10 @@ function SalesWorkspace() {
   const {
     stores,
     storeId,
-    selectedStore,
     select: selectStore,
+    loading: storesLoading,
     error: storeError,
+    refresh: retryStores,
   } = useStoreSelection(current.id);
   const counter = useCounter(current.id, storeId);
   const shiftOpen = !!counter.register?.openSession;
@@ -61,6 +70,7 @@ function SalesWorkspace() {
   const [cash, setCash] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [nextStoreId, setNextStoreId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [customerSearch, setCustomerSearch] = useState("");
   const [customerResults, setCustomerResults] = useState<Customer[]>([]);
@@ -130,7 +140,15 @@ function SalesWorkspace() {
   }, [current.id, customerSearch]);
 
   function changeStore(id: string) {
-    if (busy) return;
+    if (busy || id === storeId) return;
+    if (cart.length) {
+      setNextStoreId(id);
+      return;
+    }
+    switchStore(id);
+  }
+
+  function switchStore(id: string) {
     scanGeneration.current++;
     setCart([]);
     setResults([]);
@@ -143,6 +161,7 @@ function SalesWorkspace() {
     requestKey.current = null;
     setLoading(true);
     selectStore(id);
+    setNextStoreId(null);
   }
 
   useEffect(() => {
@@ -364,36 +383,48 @@ function SalesWorkspace() {
     }
   }
 
+  if (!storeId) {
+    return (
+      <div className="space-y-6">
+        <WorkspaceHeading
+          title="Checkout"
+          description="Add products, take a cash payment and open the receipt."
+        />
+        <WorkspaceStoreStatus
+          loading={storesLoading}
+          error={storeError}
+          retry={() => void retryStores()}
+          settingsHref={
+            manager ? workspacePath(current.slug, "/stores") : undefined
+          }
+        />
+      </div>
+    );
+  }
   return (
     <div className="mx-auto max-w-7xl space-y-6 pb-10">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold tracking-[0.22em] text-accent-ink uppercase">
-            Point of sale
-          </p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight">
-            Cash checkout
-          </h1>
-          <p className="mt-1 text-sm text-muted">
-            Search or scan a product, take cash, and open a receipt.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <Link
-            href={workspacePath(current.slug, "/sales/shifts")}
-            className="rounded-xl border border-line px-4 py-2.5 text-sm font-medium hover:border-accent/50"
-          >
-            Shifts
-          </Link>
-          <Link
-            href={workspacePath(current.slug, "/sales/history")}
-            className="rounded-xl border border-line px-4 py-2.5 text-sm font-medium hover:border-accent/50"
-          >
-            Sales history
-          </Link>
-        </div>
-      </div>
-
+      <WorkspaceHeading
+        title="Checkout"
+        description="Add products, take a cash payment and open the receipt."
+        actions={
+          <>
+            <div className="flex flex-wrap gap-3">
+              <Link
+                href={workspacePath(current.slug, "/sales/shifts")}
+                className="rounded-xl border border-line px-4 py-2.5 text-sm font-medium hover:border-accent/50"
+              >
+                Cash shifts
+              </Link>
+              <Link
+                href={workspacePath(current.slug, "/sales/history")}
+                className="rounded-xl border border-line px-4 py-2.5 text-sm font-medium hover:border-accent/50"
+              >
+                Sales history
+              </Link>
+            </div>
+          </>
+        }
+      />
       {error && (
         <p
           role="alert"
@@ -422,7 +453,7 @@ function SalesWorkspace() {
             ]}
           />
           <span className="mt-1 block text-xs text-muted">
-            Cart clears when you switch stores so stock is never mixed.
+            Switching stores clears the current cart.
           </span>
         </label>
         {storeId && counter.registers.length > 0 && (
@@ -440,7 +471,7 @@ function SalesWorkspace() {
               }))}
             />
             <span className="mt-1 block text-xs text-muted">
-              This device remembers its counter. Cash goes into that drawer.
+              Choose the drawer where you’ll put the cash.
             </span>
           </label>
         )}
@@ -457,22 +488,42 @@ function SalesWorkspace() {
           onChanged={() => void counter.refresh()}
         />
       )}
-      {storeError && (
-        <p role="alert" className="text-sm text-danger-ink">
-          {storeError}
-        </p>
-      )}
-      {selectedStore && (
-        <p className="text-sm text-muted">
-          Current selling location: {selectedStore.name}
-        </p>
-      )}
+      {storeId &&
+        !counter.loading &&
+        !counter.error &&
+        counter.registers.length === 0 && (
+          <WorkspaceEmpty
+            title="This store has no cash counter"
+            description={
+              manager
+                ? "Add a counter before taking cash at this store."
+                : "Ask a manager to add a cash counter for this store."
+            }
+            action={
+              manager ? (
+                <WorkspaceLink
+                  href={workspacePath(current.slug, "/sales/shifts")}
+                >
+                  Set up a counter
+                </WorkspaceLink>
+              ) : undefined
+            }
+          />
+        )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
+      {cart.length > 0 && (
+        <a
+          href="#checkout-payment"
+          className="inline-flex min-h-11 items-center rounded-lg border border-line bg-surface px-4 text-sm font-semibold xl:hidden"
+        >
+          Go to payment ({cart.length} {cart.length === 1 ? "item" : "items"})
+        </a>
+      )}
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
         <section className="space-y-4" aria-label="Product search">
           <form onSubmit={(e) => void scan(e)}>
             <label className="block text-sm font-medium">
-              Search name, SKU or barcode
+              Find a product by name, item code or barcode
               <span className="relative mt-2 block">
                 <Search className="absolute top-3 left-3 h-4 w-4 text-muted" />
                 <input
@@ -543,56 +594,65 @@ function SalesWorkspace() {
 
         <form
           onSubmit={(e) => void submit(e)}
-          className="rounded-2xl border border-line bg-surface p-5 lg:sticky lg:top-20"
+          id="checkout-payment"
+          tabIndex={-1}
+          className="scroll-mt-24 rounded-xl border border-line bg-surface p-4 sm:p-5 xl:sticky xl:top-20"
         >
-          <div className="mb-5 space-y-2 border-b border-line pb-5">
-            <label className="block text-sm font-medium">
-              Customer (optional)
-              <input
-                className={`${field} mt-2`}
-                value={customerSearch}
-                onChange={(e) => setCustomerSearch(e.target.value)}
-                placeholder="Search by name, phone or email"
+          <details className="mb-4 rounded-lg border border-line px-3 py-2">
+            <summary className="cursor-pointer py-1 text-sm font-semibold">
+              {customer
+                ? `Customer: ${customer.name}`
+                : "Add a customer (optional)"}
+            </summary>
+            <div className="mt-3 space-y-2 pb-2">
+              <label className="block text-sm font-medium">
+                Customer (optional)
+                <input
+                  className={`${field} mt-2`}
+                  value={customerSearch}
+                  onChange={(e) => setCustomerSearch(e.target.value)}
+                  placeholder="Search by name, phone or email"
+                  disabled={busy}
+                />
+              </label>
+              <Select
+                ariaLabel="Customer for this sale"
+                className={field}
+                value={customer?.id ?? ""}
                 disabled={busy}
+                onValueChange={(id) => {
+                  setCustomer(
+                    customerResults.find((c) => c.id === id) ??
+                      (customer?.id === id ? customer : null),
+                  );
+                  requestKey.current = null;
+                }}
+                options={[
+                  { value: "", label: "Walk-in customer" },
+                  ...[
+                    ...(customer &&
+                    !customerResults.some((c) => c.id === customer.id)
+                      ? [customer]
+                      : []),
+                    ...customerResults,
+                  ].map((c) => ({
+                    value: c.id,
+                    label: `${c.name}${c.phone ? ` · ${c.phone}` : ""} · ${c.id.slice(-4)}`,
+                  })),
+                ]}
               />
-            </label>
-            <Select
-              ariaLabel="Customer for this sale"
-              className={field}
-              value={customer?.id ?? ""}
-              disabled={busy}
-              onValueChange={(id) => {
-                setCustomer(
-                  customerResults.find((c) => c.id === id) ??
-                    (customer?.id === id ? customer : null),
-                );
-                requestKey.current = null;
-              }}
-              options={[
-                { value: "", label: "Walk-in customer" },
-                ...[
-                  ...(customer &&
-                  !customerResults.some((c) => c.id === customer.id)
-                    ? [customer]
-                    : []),
-                  ...customerResults,
-                ].map((c) => ({
-                  value: c.id,
-                  label: `${c.name}${c.phone ? ` · ${c.phone}` : ""} · ${c.id.slice(-4)}`,
-                })),
-              ]}
-            />
-            <Link
-              href={workspacePath(current.slug, "/customers")}
-              className="text-xs text-accent-ink hover:underline"
-            >
-              Manage customers
-            </Link>
-          </div>
+              <Link
+                href={workspacePath(current.slug, "/customers")}
+                className="text-xs text-accent-ink hover:underline"
+              >
+                Manage customers
+              </Link>
+            </div>
+          </details>
           <h2 className="flex items-center gap-2 text-lg font-semibold">
             <ShoppingCart className="h-5 w-5 text-accent-ink" /> Cart
             <span className="ml-auto text-xs font-normal text-muted">
-              {cart.length} line(s)
+              {cart.reduce((sum, line) => sum + line.quantity, 0)} items
             </span>
           </h2>
           {cart.length === 0 ? (
@@ -617,8 +677,8 @@ function SalesWorkspace() {
                     <button
                       type="button"
                       onClick={() => remove(item.variantId)}
-                      aria-label={`Remove ${item.sku}`}
-                      className="text-muted hover:text-danger-ink"
+                      aria-label={`Remove ${item.productName} from cart`}
+                      className="grid size-10 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-danger-ink"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -631,8 +691,8 @@ function SalesWorkspace() {
                         onClick={() =>
                           changeQuantity(item.variantId, quantity - 1)
                         }
-                        aria-label={`Decrease ${item.sku}`}
-                        className="p-2 disabled:opacity-30"
+                        aria-label={`Decrease quantity for ${item.productName}`}
+                        className="grid size-10 place-items-center disabled:opacity-30"
                       >
                         <Minus className="h-3 w-3" />
                       </button>
@@ -641,7 +701,7 @@ function SalesWorkspace() {
                         min="1"
                         max={item.quantity}
                         value={quantity}
-                        aria-label={`${item.sku} quantity`}
+                        aria-label={`Quantity for ${item.productName}`}
                         onChange={(e) =>
                           changeQuantity(item.variantId, Number(e.target.value))
                         }
@@ -653,8 +713,8 @@ function SalesWorkspace() {
                         onClick={() =>
                           changeQuantity(item.variantId, quantity + 1)
                         }
-                        aria-label={`Increase ${item.sku}`}
-                        className="p-2 disabled:opacity-30"
+                        aria-label={`Increase quantity for ${item.productName}`}
+                        className="grid size-10 place-items-center disabled:opacity-30"
                       >
                         <Plus className="h-3 w-3" />
                       </button>
@@ -785,8 +845,16 @@ function SalesWorkspace() {
             disabled={!canSell}
             className={`${button} mt-5 w-full`}
           >
-            {busy ? "Completing sale…" : "Confirm cash sale"}
+            {busy ? "Completing sale…" : "Complete sale and open receipt"}
           </button>
+          {cart.length > 0 &&
+            shiftOpen &&
+            !busy &&
+            (cashMinor === null || cashMinor < total) && (
+              <p className="mt-3 text-sm text-muted">
+                Enter enough cash to cover the total before completing the sale.
+              </p>
+            )}
           {!shiftOpen && counter.register && (
             <p className="mt-3 text-xs text-danger-ink">
               Open a shift on {counter.register.name} before taking cash.
@@ -798,6 +866,16 @@ function SalesWorkspace() {
           </p>
         </form>
       </div>
+      <ConfirmDialog
+        open={nextStoreId !== null}
+        title="Switch stores and clear this cart?"
+        message="Stock is tracked separately at each store. Switching removes the items, customer and payment details from this sale."
+        confirmLabel="Switch stores"
+        onCancel={() => setNextStoreId(null)}
+        onConfirm={() => {
+          if (!busy && nextStoreId) switchStore(nextStoreId);
+        }}
+      />
     </div>
   );
 }
